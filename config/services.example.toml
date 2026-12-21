@@ -1,0 +1,20 @@
+# Example user service catalog for netretry.
+# Copy to ~/.config/netretry/services.toml (or point NETRETRY_SERVICES_CONFIG to it).
+# Built-in profiles (github, npm, pnpm, uv, pip, docker, git-generic) work out of the box.
+
+# Example 1: Switch a built-in package manager from backoff_only to a manual Selector group.
+# [services.npm]
+# proxy_strategy = "selector_switch"
+# default_proxy_group = "Packages"
+
+# Example 2: Register a custom CLI tool with backoff-only retries.
+# [services.my-registry]
+# hosts = ["registry.example.com"]
+# proxy_strategy = "backoff_only"
+# tools = ["mycli"]
+# idempotent_commands = ["fetch", "pull", "info"]
+# preconnect_commands = ["sync"]
+# manual_commands = ["publish", "login"]
+# local_commands = ["status", "version"]
+# extra_transient_patterns = ["upstream gateway reset"]
+# extra_deterministic_patterns = ["schema validation failed"]

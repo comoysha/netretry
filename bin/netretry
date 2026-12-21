@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Explicit CLI network retry entrypoint (netretry run / catalog list / status).
+set -uo pipefail
+
+_src="${BASH_SOURCE[0]}"
+while [[ -L "$_src" ]]; do
+  _dir="$(cd -P "$(dirname "$_src")" && pwd)"
+  _src="$(readlink "$_src")"
+  [[ "$_src" != /* ]] && _src="$_dir/$_src"
+done
+ROOT="$(cd -P "$(dirname "$_src")/.." && pwd)"
+
+# shellcheck source=../lib/common.sh
+source "$ROOT/lib/common.sh"
+
+export NETRETRY_PROXY_API NETRETRY_PROXY_SECRET NETRETRY_PROXY_GROUP NETRETRY_PROXY_ALLOW_REMOTE \
+  NETRETRY_CONFIG_DIR NETRETRY_CONFIG NETRETRY_SERVICES_CONFIG NETRETRY_STATE_DIR NETRETRY_LOG_DIR NETRETRY_PYTHON \
+  NETRETRY_BASE_DELAY \
+  MAX_TRIES POST_SWITCH_DELAY NON_IDEMPOTENT_EXTRA_TRIES SWITCH_COOLDOWN_SEC \
+  GITR_MAX_TRIES GHR_MAX_TRIES GITR_BASE_DELAY GHR_BASE_DELAY \
+  SWITCH_FAIL_TTL_SEC SWITCH_PROBE_CANDIDATES SWITCH_PROBE_URL \
+  STASH_API STASH_API_SECRET STASH_PROXY_GROUP STASH_API_ALLOW_REMOTE \
+  GITHUB_SWITCH_LOG_DIR GITHUB_SWITCH_STATE_DIR GITHUB_SWITCH_PYTHON \
+  GITHUB_SWITCH_DIAGNOSTICS_MAX_DAYS GITHUB_SWITCH_DIAGNOSTICS_MAX_FILES \
+  GITHUB_SWITCH_TSV_KEEP_MONTHS GITHUB_SWITCH_DIAGNOSTICS_PRUNE_INTERVAL_SEC
+
+if [[ -z "${NETRETRY_PYTHON:-}" || ! -x "$NETRETRY_PYTHON" ]]; then
+  echo "netretry: 找不到可用的 Python 3.10+ 解释器" >&2
+  exit 127
+fi
+
+exec "$NETRETRY_PYTHON" "$ROOT/lib/engine.py" "$@"

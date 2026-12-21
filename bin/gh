@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# netretry-wrapper
+# Transparent gh wrapper.
+set -uo pipefail
+
+_src="${BASH_SOURCE[0]}"
+while [[ -L "$_src" ]]; do
+  _dir="$(cd -P "$(dirname "$_src")" && pwd)"
+  _src="$(readlink "$_src")"
+  [[ "$_src" != /* ]] && _src="$_dir/$_src"
+done
+ROOT="$(cd -P "$(dirname "$_src")/.." && pwd)"
+
+# shellcheck source=../lib/common.sh
+source "$ROOT/lib/common.sh"
+run_github_wrapper gh "$@"
+exit $?
