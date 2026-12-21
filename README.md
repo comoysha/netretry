@@ -107,6 +107,17 @@ Already-set environment variables always take precedence over `config.env`.
 - Never modifies shell profiles, `PATH`, aliases, TUN settings, or existing connections.
 - Tracked files are scanned in CI by `scripts/dev/privacy_guard.py`.
 
+## Companion Project
+
+`netretry` is completely standalone: it works with any manual `Selector` policy group in an existing Clash, Mihomo, or Stash configuration, and runs in `backoff_only` mode when no local proxy controller is configured or reachable.
+
+If you also want a proxy control plane, [`egress-pilot`](https://github.com/comoysha/egress-pilot) is a loosely coupled companion project that handles:
+
+- Multi-upstream chained egress profile compilation with atomic profile delivery
+- TUN-bypassing physical-interface subscription sync and hot updates
+- Protocol-level health probes and read-only end-to-end diagnostics
+- Deterministic manual `Selector` policy groups ready for `netretry` to switch
+
 ## Development & Testing
 
 ```bash
