@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# netretry-wrapper
+# Transparent git wrapper with pure Bash zero-fork fast path for local commands.
+# Compatible with macOS default Bash 3.2+ and Linux Bash.
+set -uo pipefail
+
+# ---- Pure Bash zero-fork fast path: local subcommands & nested calls exec real git directly ----
+# Must NOT source lib/common.sh or invoke python3/plutil/dd/dirname/readlink/basename.
+_fast_is_local() {
+  local n=$#
+  [[ "$n" -eq 0 ]] && return 0
+  local args=("$@")
+  local i=0 a
+  while [[ "$i" -lt "$n" ]]; do
+    a="${args[$i]}"
+    case "$a" in
+      -C|-c|--git-dir|--work-tree|--namespace|--super-prefix|--config-env|--exec-path)
+        [[ $((i + 1)) -ge "$n" ]] && return 0
+        i=$((i + 2))
+        continue
+        ;;
+      --) i=$((i + 1)); break ;;
+      --*=*|-c*|-C*) i=$((i + 1)); continue ;;
+      -*) i=$((i + 1)); continue ;;
+      *) break ;;
+    esac
+  done
+  [[ "$i" -ge "$n" ]] && return 0
+  case "${args[$i]}" in
+    add|am|apply|bisect|blame|branch|checkout|cherry|cherry-pick|clean|commit|config|describe|diff|difftool|gc|grep|init|log|merge|mergetool|mv|notes|rebase|reflog|reset|restore|rev-parse|rm|shortlog|show|stash|status|switch|tag|version|help|sparse-checkout|worktree|revert|format-patch|rev-list|cat-file|hash-object|fsck|count-objects|update-index|update-ref|commit-tree|check-ignore|ls-files|ls-tree|show-ref|symbolic-ref|whatchanged)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+# Locate real git in PATH and extra standard dirs, skipping self (-ef) and any wrapper marker.
+_fast_find_git() {
+  local self="${BASH_SOURCE[0]}" combined="${PATH:-}" extra entry cand magic line n
+  if [[ -n "${NETRETRY_EXTRA_PATH+x}" ]]; then
+    extra="$NETRETRY_EXTRA_PATH"
+  elif [[ -n "${GITHUB_SWITCH_EXTRA_PATH+x}" ]]; then
+    extra="$GITHUB_SWITCH_EXTRA_PATH"
+  else
+    extra="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+  fi
+  [[ -n "$extra" ]] && combined="${combined:+$combined:}$extra"
+  local IFS=:
+  for entry in $combined; do
+    [[ -z "$entry" ]] && continue
+    cand="$entry/git"
+    [[ -x "$cand" && ! -d "$cand" ]] || continue
+    [[ "$cand" -ef "$self" ]] && continue
+    magic=""
+    { IFS= read -r -n 2 magic; } < "$cand" 2>/dev/null || true
+    if [[ "$magic" == "#!" ]]; then
+      n=0
+      while [[ "$n" -lt 5 ]] && { IFS= read -r line; } 2>/dev/null; do
+        n=$((n + 1))
+        case "$line" in
+          *netretry-wrapper*|*github-auto-switch-wrapper*) continue 2 ;;
+        esac
+      done < "$cand"
+    fi
+    _FAST_GIT="$cand"
+    return 0
+  done
+  return 1
+}
+
+if [[ "${GITHUB_SWITCH_ACTIVE:-}" == "1" || "${NET_RETRY_ACTIVE:-}" == "1" ]] || _fast_is_local "$@"; then
+  if _fast_find_git; then
+    export GITHUB_SWITCH_ACTIVE=1 NET_RETRY_ACTIVE=1
+    exec "$_FAST_GIT" "$@"
+  fi
+  echo "git: 找不到真正的 git" >&2
+  exit 127
+fi
+
+# ---- Remote path: load shared helpers and run retry/switch logic ----
+_src="${BASH_SOURCE[0]}"
+while [[ -L "$_src" ]]; do
+  _dir="$(cd -P "$(dirname "$_src")" && pwd)"
+  _src="$(readlink "$_src")"
+  [[ "$_src" != /* ]] && _src="$_dir/$_src"
+done
+ROOT="$(cd -P "$(dirname "$_src")/.." && pwd)"
+
+# shellcheck source=../lib/common.sh
+source "$ROOT/lib/common.sh"
+run_github_wrapper git "$@"
+exit $?

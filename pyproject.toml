@@ -1,0 +1,13 @@
+[project]
+name = "netretry"
+version = "0.1.0"
+description = "Zero-dependency CLI network retry engine and Clash/Mihomo/Stash Selector proxy auto-switch tool"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/comoysha/netretry"
+Repository = "https://github.com/comoysha/netretry"
+Issues = "https://github.com/comoysha/netretry/issues"

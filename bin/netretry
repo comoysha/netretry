@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Explicit CLI network retry entrypoint (netretry run / catalog list / status).
+set -uo pipefail
+
+_src="${BASH_SOURCE[0]}"
+while [[ -L "$_src" ]]; do
+  _dir="$(cd -P "$(dirname "$_src")" && pwd)"
+  _src="$(readlink "$_src")"
+  [[ "$_src" != /* ]] && _src="$_dir/$_src"
+done
+ROOT="$(cd -P "$(dirname "$_src")/.." && pwd)"
+
+# shellcheck source=../lib/common.sh
+source "$ROOT/lib/common.sh"
+
+export NETRETRY_PROXY_API NETRETRY_PROXY_SECRET NETRETRY_PROXY_GROUP NETRETRY_PROXY_ALLOW_REMOTE \
+  NETRETRY_CONFIG_DIR NETRETRY_CONFIG NETRETRY_STATE_DIR NETRETRY_LOG_DIR NETRETRY_PYTHON \
+  MAX_TRIES POST_SWITCH_DELAY NON_IDEMPOTENT_EXTRA_TRIES SWITCH_COOLDOWN_SEC \
+  STASH_API STASH_API_SECRET STASH_PROXY_GROUP STASH_API_ALLOW_REMOTE \
+  GITHUB_SWITCH_LOG_DIR GITHUB_SWITCH_STATE_DIR GITHUB_SWITCH_PYTHON
+
+if [[ -z "${NETRETRY_PYTHON:-}" || ! -x "$NETRETRY_PYTHON" ]]; then
+  echo "netretry: 找不到可用的 Python 3.10+ 解释器" >&2
+  exit 127
+fi
+
+exec "$NETRETRY_PYTHON" "$ROOT/lib/engine.py" "$@"

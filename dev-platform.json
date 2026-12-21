@@ -2,5 +2,9 @@
   "base_branch": "main",
   "merge": {
     "checks": "bash scripts/dev/checks.sh"
+  },
+  "tests": {
+    "runner": "bash scripts/dev/checks.sh",
+    "pattern": "tests/test_*.py"
   }
 }

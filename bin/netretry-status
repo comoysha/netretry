@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Summarize local netretry wrapper records without networking or switching proxies."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+
+def _resolve_log_dir() -> Path:
+    configured = (
+        os.environ.get("NETRETRY_LOG_DIR")
+        or os.environ.get("GITHUB_SWITCH_LOG_DIR")
+        or ""
+    ).strip()
+    if configured:
+        return Path(configured)
+    state_cfg = (
+        os.environ.get("NETRETRY_STATE_DIR")
+        or os.environ.get("GITHUB_SWITCH_STATE_DIR")
+        or ""
+    ).strip()
+    if state_cfg:
+        return Path(state_cfg) / "logs"
+    xdg_state = (os.environ.get("XDG_STATE_HOME") or "").strip()
+    base = Path(xdg_state) if xdg_state else (Path.home() / ".local" / "state")
+    return base / "netretry" / "logs"
+
+
+root = _resolve_log_dir()
+rows = []
+if root.exists():
+    for path in sorted(root.glob("*.tsv")):
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for line in text.splitlines():
+            parts = line.split("\t")
+            if len(parts) in (5, 7):
+                rows.append(parts[:5])
+
+
+def count(event: str) -> int:
+    return sum(row[1] == event for row in rows)
+
+
+names = {
+    "network_failure": "网络失败",
+    "switch_success": "切换成功",
+    "switch_failure": "切换失败",
+    "switch_failed_stop": "切换失败后停止",
+    "switch_cooldown": "沿用刚切换的节点",
+    "switch_single": "没有其他节点",
+    "exhausted": "重试耗尽",
+    "non_network_failure": "非网络错误",
+    "auth_failure": "认证或权限失败",
+    "ratelimit": "限流",
+    "success": "重试后成功",
+    "replay_skipped": "没有自动重跑",
+    "budget_exhausted": "预算耗尽",
+}
+
+print("netretry 网络容错与自动换节点记录（Asia/Shanghai）")
+print(f"日志位置：{root}")
+if not rows:
+    print("暂无记录。只有经过 netretry / git / gh 入口的远程命令才会记下来。")
+else:
+    print(f"记录范围：{rows[0][0]} 至 {rows[-1][0]}")
+    print(f"一次就成功：{sum(r[1] == 'success' and r[3] == '1' for r in rows)} 次")
+    print(f"失败后重试成功：{sum(r[1] == 'success' and r[3] != '1' for r in rows)} 次")
+    print(f"网络失败：{count('network_failure')} 次")
+    print(f"节点切换成功 / 失败：{count('switch_success')} / {count('switch_failure')} 次")
+    print(f"沿用刚切换的节点：{count('switch_cooldown')} 次；没有其他节点：{count('switch_single')} 次")
+    print(f"没有自动重跑：{count('replay_skipped')} 次；重试耗尽：{count('exhausted')} 次")
+    print(
+        "认证或权限 / 限流 / 其他非网络错误："
+        f"{count('auth_failure')} / {count('ratelimit')} / {count('non_network_failure')} 次"
+    )
+    print("最近的失败、切换和恢复：")
+    events = [r for r in rows if not (r[1] == "success" and r[3] == "1")]
+    shown = events[-10:]
+    if not shown:
+        print("  暂无")
+    for stamp, event, label, attempt, code in shown:
+        print(f"  {stamp}  {label}  {names.get(event, event)}  尝试={attempt}  退出码={code}")
+print("说明：本地 git（例如 status、commit）不会记在这里。重试成功只能说明换节点或退避之后命令通过了。")
+print("这里不保存命令参数、地址、输出或密钥。没有后台探测，也不会统计没走这些入口的程序。")
