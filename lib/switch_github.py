@@ -140,9 +140,19 @@ def request(
 
 def load_cooldown(path: Path) -> dict:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _safe_epoch(raw: object) -> float:
+    if isinstance(raw, bool) or raw is None:
+        return 0.0
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def load_failed_nodes(path: Path) -> dict[str, float]:
@@ -476,7 +486,7 @@ def _switch_locked(
         and previous.get("token")
         and previous.get("token") != token
         and previous.get("group") == group
-        and now_ts - float(previous.get("epoch") or 0) < cooldown
+        and now_ts - _safe_epoch(previous.get("epoch")) < cooldown
     ):
         if emit_output:
             if emit_stdout_kind:

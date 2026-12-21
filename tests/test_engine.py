@@ -617,6 +617,109 @@ class EngineNetretryTests(unittest.TestCase):
         data_b = json.loads((self.root_tmp / "sw_budget.json").read_text(encoding="utf-8"))
         self.assertEqual(data_b["stop_reason"], "budget_exhausted")
 
+    def test_config_env_exports_tuning_and_diagnostics_vars(self):
+        cfg_dir = self.root_tmp / "cfg"
+        cfg_dir.mkdir()
+        services_toml = cfg_dir / "custom-services.toml"
+        services_toml.write_text("", encoding="utf-8")
+        cfg_file = cfg_dir / "config.env"
+        cfg_file.write_text(
+            "\n".join(
+                [
+                    "NETRETRY_BASE_DELAY=0.4",
+                    "SWITCH_FAIL_TTL_SEC=77",
+                    "SWITCH_PROBE_CANDIDATES=3",
+                    "SWITCH_PROBE_URL=https://example.invalid/probe",
+                    "GITR_BASE_DELAY=0.25",
+                    "GHR_BASE_DELAY=0.35",
+                    "GITHUB_SWITCH_DIAGNOSTICS_MAX_DAYS=2",
+                    "GITHUB_SWITCH_DIAGNOSTICS_MAX_FILES=50",
+                    "GITHUB_SWITCH_TSV_KEEP_MONTHS=3",
+                    "GITHUB_SWITCH_DIAGNOSTICS_PRUNE_INTERVAL_SEC=120",
+                    f"NETRETRY_SERVICES_CONFIG={services_toml}",
+                ]
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        dump_script = self.root_tmp / "dump_env.py"
+        dump_script.write_text(
+            "import json, os\n"
+            "keys = [\n"
+            "  'NETRETRY_BASE_DELAY',\n"
+            "  'SWITCH_FAIL_TTL_SEC',\n"
+            "  'SWITCH_PROBE_CANDIDATES',\n"
+            "  'SWITCH_PROBE_URL',\n"
+            "  'GITR_BASE_DELAY',\n"
+            "  'GHR_BASE_DELAY',\n"
+            "  'GITHUB_SWITCH_DIAGNOSTICS_MAX_DAYS',\n"
+            "  'GITHUB_SWITCH_DIAGNOSTICS_MAX_FILES',\n"
+            "  'GITHUB_SWITCH_TSV_KEEP_MONTHS',\n"
+            "  'GITHUB_SWITCH_DIAGNOSTICS_PRUNE_INTERVAL_SEC',\n"
+            "  'NETRETRY_SERVICES_CONFIG',\n"
+            "]\n"
+            "print(json.dumps({k: os.environ.get(k) for k in keys}))\n",
+            encoding="utf-8",
+        )
+        proc = self._run_netretry(
+            ["run", "--service", "git-generic", "--", sys.executable, str(dump_script)],
+            extra_env={
+                "NETRETRY_CONFIG_DIR": str(cfg_dir),
+                "NETRETRY_CONFIG": str(cfg_file),
+                # Verify explicit env overrides win over config.env.
+                "SWITCH_FAIL_TTL_SEC": "99",
+            },
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        env_seen = json.loads(proc.stdout.strip())
+        self.assertEqual(env_seen["NETRETRY_BASE_DELAY"], "0.4")
+        self.assertEqual(env_seen["SWITCH_FAIL_TTL_SEC"], "99")
+        self.assertEqual(env_seen["SWITCH_PROBE_CANDIDATES"], "3")
+        self.assertEqual(env_seen["SWITCH_PROBE_URL"], "https://example.invalid/probe")
+        self.assertEqual(env_seen["GITR_BASE_DELAY"], "0.25")
+        self.assertEqual(env_seen["GHR_BASE_DELAY"], "0.35")
+        self.assertEqual(env_seen["GITHUB_SWITCH_DIAGNOSTICS_MAX_DAYS"], "2")
+        self.assertEqual(env_seen["GITHUB_SWITCH_DIAGNOSTICS_MAX_FILES"], "50")
+        self.assertEqual(env_seen["GITHUB_SWITCH_TSV_KEEP_MONTHS"], "3")
+        self.assertEqual(env_seen["GITHUB_SWITCH_DIAGNOSTICS_PRUNE_INTERVAL_SEC"], "120")
+        self.assertEqual(env_seen["NETRETRY_SERVICES_CONFIG"], str(services_toml))
+
+        # Verify engine.py itself consumes NETRETRY_BASE_DELAY from config.env (timing check).
+        fail_twice = self.root_tmp / "fail_once.py"
+        counter = self.root_tmp / "cfg_delay_count"
+        fail_twice.write_text(
+            "import os, sys\n"
+            f"p = {str(counter)!r}\n"
+            "n = int(open(p).read()) + 1 if os.path.exists(p) else 1\n"
+            "open(p, 'w').write(str(n))\n"
+            "if n == 1:\n"
+            "    sys.stderr.write('HTTP 502 Bad Gateway\\n')\n"
+            "    sys.exit(1)\n"
+            "sys.exit(0)\n",
+            encoding="utf-8",
+        )
+        t0 = time.monotonic()
+        res_delay = self._run_netretry(
+            [
+                "run",
+                "--service",
+                "git-generic",
+                "--attempts",
+                "2",
+                "--",
+                sys.executable,
+                str(fail_twice),
+            ],
+            extra_env={
+                "NETRETRY_CONFIG_DIR": str(cfg_dir),
+                "NETRETRY_CONFIG": str(cfg_file),
+            },
+        )
+        elapsed = time.monotonic() - t0
+        self.assertEqual(res_delay.returncode, 0, res_delay.stderr)
+        self.assertEqual(counter.read_text(encoding="utf-8").strip(), "2")
+        self.assertGreaterEqual(elapsed, 0.35)
+
 
 if __name__ == "__main__":
     unittest.main()

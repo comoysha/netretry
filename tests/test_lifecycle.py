@@ -286,6 +286,15 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual((self.bin_dir / "git.pre-netretry").read_text(encoding="utf-8"), "first\n")
         self.assertEqual((self.bin_dir / "git").read_text(encoding="utf-8"), "second\n")
 
+    def test_uninstall_refuses_home_or_root_install_dir(self):
+        marker = self.home / "keep-me"
+        marker.write_text("safe\n", encoding="utf-8")
+        for dangerous in (str(self.home), "/"):
+            res = self._run("uninstall", env_extra={"NETRETRY_INSTALL_DIR": dangerous})
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("unsafe install directory", res.stderr)
+        self.assertTrue(marker.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

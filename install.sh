@@ -127,6 +127,25 @@ print(os.path.abspath(os.path.expanduser(sys.argv[1])))
 PY
 }
 
+assert_safe_rm_dir() {
+    local target="$1"
+    local label="$2"
+    if ! "$PYTHON_BIN" - "$target" <<'PY'
+import os, sys
+target = sys.argv[1]
+if not target:
+    sys.exit(1)
+resolved = os.path.realpath(target)
+home = os.path.realpath(os.path.expanduser("~"))
+if resolved in ("/", home):
+    sys.exit(1)
+PY
+    then
+        err "Refusing to remove unsafe $label path: '$target'"
+        exit 1
+    fi
+}
+
 INSTALL_DIR="$(abs_logical "$INSTALL_DIR")"
 BIN_DIR="$(abs_logical "$BIN_DIR")"
 CONFIG_DIR="$(abs_logical "$CONFIG_DIR")"
@@ -962,6 +981,7 @@ cmd_uninstall() {
     done
 
     if [[ -d "$INSTALL_DIR" ]]; then
+        assert_safe_rm_dir "$INSTALL_DIR" "install directory"
         rm -rf "$INSTALL_DIR"
         log "Removed install directory: $INSTALL_DIR"
     else
@@ -974,6 +994,7 @@ cmd_uninstall() {
             log "Purged config file: $CONFIG_PATH"
         fi
         if [[ -d "$CONFIG_DIR" ]]; then
+            assert_safe_rm_dir "$CONFIG_DIR" "config directory"
             rm -rf "$CONFIG_DIR"
             log "Purged config directory: $CONFIG_DIR"
         fi
@@ -983,6 +1004,7 @@ cmd_uninstall() {
 
     if (( purge_state == 1 )); then
         if [[ -d "$STATE_DIR" ]]; then
+            assert_safe_rm_dir "$STATE_DIR" "state directory"
             rm -rf "$STATE_DIR"
             log "Purged state directory: $STATE_DIR"
         fi

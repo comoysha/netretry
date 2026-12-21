@@ -40,6 +40,11 @@ _load_env() {
         # Preserve externally injected environment variables (never overwrite if already set).
         if [[ -z "${!key+x}" ]]; then
           printf -v "$key" '%s' "$val"
+          # Keep proxy secrets shell-local so child git/gh commands never inherit them from config.env.
+          case "$key" in
+            NETRETRY_PROXY_SECRET|STASH_API_SECRET) ;;
+            *) export "$key" ;;
+          esac
         fi
         ;;
     esac

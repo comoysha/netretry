@@ -63,6 +63,8 @@ netretry catalog list --json
 netretry status
 ```
 
+> Note: `netretry run` executes child commands in a dedicated session (`start_new_session=True`) so per-attempt timeouts can reliably clean up process groups; interactive commands that expect terminal Ctrl+C signal forwarding should be run directly.
+
 ## Four-Directory Layout
 
 | Role | Default path | Override env vars | Upgrade / rollback | Default uninstall |

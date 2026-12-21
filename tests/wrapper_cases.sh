@@ -59,6 +59,7 @@ PYTHON_LOG="$WORKDIR/python.log"
 FAKE_BEHAVIOR="$WORKDIR/git-behavior.sh"
 GH_BEHAVIOR="$WORKDIR/gh-behavior.sh"
 STASH_STATE="$WORKDIR/stash.json"
+STASH_ERR="$WORKDIR/stash.err"
 PORT_FILE="$WORKDIR/port"
 LAST_OUT="$WORKDIR/stdout"
 LAST_ERR="$WORKDIR/stderr"
@@ -141,13 +142,20 @@ printf 'exit 0\n' > "$GH_BEHAVIOR"
 : > "$USER_LOG"
 : > "$GH_LOG"
 
-"$REAL_PYTHON" "$ROOT/tests/mock_stash.py" --state "$STASH_STATE" --port-file "$PORT_FILE" &
+"$REAL_PYTHON" "$ROOT/tests/mock_stash.py" --state "$STASH_STATE" --port-file "$PORT_FILE" 2>"$STASH_ERR" &
 SERVER_PID=$!
-for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+i=0
+while [[ "$i" -lt 100 ]]; do
   [[ -s "$PORT_FILE" ]] && break
-  sleep 0.05
+  kill -0 "$SERVER_PID" 2>/dev/null || break
+  sleep 0.1
+  i=$((i + 1))
 done
-[[ -s "$PORT_FILE" ]] || fail "假 Stash 没有启动"
+if [[ ! -s "$PORT_FILE" ]]; then
+  echo "---- mock_stash stderr ----" >&2
+  cat "$STASH_ERR" >&2 2>/dev/null || true
+  fail "假 Stash 没有启动"
+fi
 PORT="$(cat "$PORT_FILE")"
 
 puts() {
@@ -450,7 +458,7 @@ ok "PATH 前面的包装不会调用自己"
 git_behavior 'if [[ "$1" == "nested" ]]; then "$WRAPPER" status -- nested-ok; exit 0; fi; exit 0'
 : > "$USER_LOG"
 set +e
-timeout 3 env HOME="$TEST_HOME" PATH="$FAKEBIN:/usr/bin:/bin" \
+run_with_timeout 3 env HOME="$TEST_HOME" PATH="$FAKEBIN:/usr/bin:/bin" \
   GITHUB_SWITCH_LOG_DIR="$(mktemp -d)" GITHUB_SWITCH_STATE_DIR="$(mktemp -d)" \
   STASH_API="http://127.0.0.1:$PORT" STASH_API_SECRET="test-secret" \
   POST_SWITCH_DELAY=0 FAKE_URL="https://github.com/example/repo.git" \

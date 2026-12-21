@@ -88,8 +88,7 @@ def tracked_files(root: Path) -> list[str]:
         check=True,
     )
     items = [entry.decode("utf-8", "replace") for entry in proc.stdout.split(b"\0") if entry]
-    # Also include unstaged new files inside the working tree? Wait: CI runs on tracked files.
-    # For local pre-commit hygiene, scan tracked files only (spec requirement).
+    # Scan tracked files only (matches CI scope).
     return sorted(items)
 
 

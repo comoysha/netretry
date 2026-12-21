@@ -433,6 +433,19 @@ class SwitchTests(unittest.TestCase):
         self.assertTrue(all(h["authorization"] == "Bearer right-secret" for h in self.state.hits))
         self.assertNotIn("right-secret", res.stdout + res.stderr)
 
+    def test_corrupted_cooldown_json_does_not_crash(self):
+        with self.state.lock:
+            self.state.nodes = ["node-a", "node-b"]
+            self.state.now = "node-a"
+            self.state.flush()
+        for idx, payload in enumerate(('{"token": "other", "group": "GitHub", "epoch": "bad"}', '["not-a-dict"]')):
+            state_dir = Path(self.tmp.name) / f"bad-cooldown-{idx}"
+            state_dir.mkdir(parents=True, exist_ok=True)
+            (state_dir / "cooldown.json").write_text(payload, encoding="utf-8")
+            res = run_switch(self.api, str(state_dir), {"SWITCH_COOLDOWN_SEC": "10"})
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(res.stdout.strip(), "switched")
+
 
 if __name__ == "__main__":
     unittest.main()
