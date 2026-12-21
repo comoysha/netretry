@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import socketserver
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -225,9 +226,21 @@ def wait_for_server(api: str, state: StashState, attempts: int = 50) -> bool:
     return False
 
 
+class _LoopbackHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+
+    def server_bind(self):
+        # Skip HTTPServer's socket.getfqdn("127.0.0.1") reverse DNS lookup,
+        # which can stall ~34s on macOS CI runners.
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = str(host)
+        self.server_port = int(port)
+
+
 def serve(state: StashState) -> ThreadingHTTPServer:
     # Bind port 0 so the OS assigns a free loopback port without requiring lsof.
-    server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(state))
+    server = _LoopbackHTTPServer(("127.0.0.1", 0), make_handler(state))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     return server
