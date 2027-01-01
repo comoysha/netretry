@@ -420,6 +420,41 @@ assert_eq "$LAST_CODE" "127" "找不到真实 git 时应退出 127"
 grep -q "找不到真正的 git" "$LAST_ERR" || fail "应提示找不到真实 git"
 ok "找不到真实程序时停止，而不是递归"
 
+# A proxy shim can forward to our wrapper even with the nested-call flag set.
+# Fail immediately on a wrong selection, never actually recurse.
+shim="$WORKDIR/.multica-shims"
+real_tools="$WORKDIR/tool manager/shims"
+mkdir -p "$shim" "$real_tools" "$WORKDIR/links"
+ln -s "$shim/gh" "$WORKDIR/links/gh"
+for tool in git gh; do
+  printf '%s\n' '#!/bin/bash' 'echo shim >> "$TRACE"; exit 91' > "$shim/$tool"
+  printf '%s\n' '#!/bin/bash' 'echo "${0##*/} $*" >> "$TRACE"' > "$real_tools/$tool"
+  chmod +x "$shim/$tool" "$real_tools/$tool"
+done
+check_proxy_path() {
+  local label="$1" active="$2" arg="$3" tool="${1%r}" trace="$WORKDIR/trace"
+  local search="$shim/:$WORKDIR/links:$ROOT/bin:$tools" code=0
+  local -a settings=(HOME="$TEST_HOME" TRACE="$trace" NET_RETRY_ACTIVE="$active"
+    GITHUB_SWITCH_ACTIVE=0 NETRETRY_EXTRA_PATH= NETRETRY_PYTHON="$WORKDIR/missing")
+  : > "$trace"
+  run_with_timeout 5 env "${settings[@]}" PATH="$search:$real_tools" \
+    /bin/bash "$ROOT/bin/$label" "$arg" >"$LAST_OUT" 2>"$LAST_ERR" || code=$?
+  assert_eq "$code" 0 "$label $arg should bypass the proxy"
+  assert_eq "$(cat "$trace")" "$tool $arg" "$label should call only the real tool once"
+  : > "$trace"
+  run_with_timeout 5 env "${settings[@]}" PATH="$search" \
+    /bin/bash "$ROOT/bin/$label" "$arg" >"$LAST_OUT" 2>"$LAST_ERR" || code=$?
+  assert_eq "$code" 127 "$label $arg should fail without a real tool"
+  [[ ! -s "$trace" ]] || fail "$label called a proxy without a real tool"
+}
+check_proxy_path gh 0 api
+check_proxy_path ghr 1 api
+check_proxy_path git 0 status
+check_proxy_path git 1 fetch
+check_proxy_path git 0 fetch
+check_proxy_path gitr 0 fetch
+ok "proxy shims are skipped for wrappers, aliases and nested calls"
+
 # 旧包装标记 (# github-auto-switch-wrapper) 同样跳过，避免过渡期套娃。
 legacydir="$(mktemp -d)"
 cat > "$legacydir/git" <<'EOF'

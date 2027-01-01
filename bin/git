@@ -50,6 +50,9 @@ _fast_find_git() {
     [[ -z "$entry" ]] && continue
     cand="$entry/git"
     [[ -x "$cand" && ! -d "$cand" ]] || continue
+    # Mirror common.sh's proxy directory check without forking on the fast path.
+    while [[ "$entry" == */ || "$entry" == */. ]]; do entry="${entry%/*}"; done
+    [[ "${entry##*/}" == .multica-shims ]] && continue
     [[ "$cand" -ef "$self" ]] && continue
     magic=""
     { IFS= read -r -n 2 magic; } < "$cand" 2>/dev/null || true

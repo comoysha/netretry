@@ -204,7 +204,15 @@ _is_our_path() {
   return 1
 }
 
-# Find the real git/gh binary in PATH and common install dirs, skipping our wrappers.
+# The proxy can dispatch back to us even for nested calls. Check both the
+# PATH entry and the resolved target, leaving ordinary tool-manager shims alone.
+_is_proxy_dir() {
+  local dir="$1"
+  while [[ "$dir" == */ || "$dir" == */. ]]; do dir="${dir%/*}"; done
+  [[ "${dir##*/}" == .multica-shims ]]
+}
+
+# Find the real git/gh binary in PATH and common install dirs, skipping wrappers.
 real_bin() {
   local name="$1"
   local extra="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
@@ -223,11 +231,13 @@ real_bin() {
     [[ -z "$entry" ]] && continue
     cand="$entry/$name"
     [[ -x "$cand" && ! -d "$cand" ]] || continue
+    _is_proxy_dir "$entry" && continue
     if _has_wrapper_marker "$cand"; then
       continue
     fi
     resolved="$(_realpath "$cand" || true)"
     [[ -z "$resolved" ]] && continue
+    _is_proxy_dir "${resolved%/*}" && continue
     if _is_our_path "$resolved" || _has_wrapper_marker "$resolved"; then
       continue
     fi
